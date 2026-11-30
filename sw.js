@@ -1,7 +1,7 @@
 // Big & Scary Service Worker v1
 // Hustle & Heart
 
-const CACHE = 'bigscary-v1';
+const CACHE = 'bigscary-v2';
 const ASSETS = ['/', '/index.html', '/manifest.json', '/logo.svg'];
 
 // Meal notification schedule - matches your reminder plan
@@ -43,14 +43,14 @@ self.addEventListener('activate', e => {
   );
 });
 
-// Fetch - cache first, network fallback
+// Fetch - network first, cache fallback (never serve a stale app shell)
 self.addEventListener('fetch', e => {
   e.respondWith(
-    caches.match(e.request).then(cached => cached || fetch(e.request).then(res => {
+    fetch(e.request).then(res => {
       const clone = res.clone();
       caches.open(CACHE).then(cache => cache.put(e.request, clone));
       return res;
-    }))
+    }).catch(() => caches.match(e.request))
   );
 });
 
