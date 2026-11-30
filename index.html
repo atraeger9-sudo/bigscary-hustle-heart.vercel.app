@@ -1329,6 +1329,13 @@ const MOBILITY_LIBRARY=[
    body:"Legs-up-the-wall plus slow nasal breathing. Good pre-sleep or post-stress routine.",
    steps:[{label:"Legs up the wall",dur:120,note:"Hips close to the wall, legs vertical."},
           {label:"Slow nasal breathing",dur:180,note:"Exhale longer than you inhale."}]},
+  {id:"restoration_reset",domain:"reset",title:"Restoration Reset",time:"8 min",pri:"HIGH",tags:["hips","back","shoulders","stiffness","general"],
+   body:"The restart sequence for a body that feels disconnected: breath first, then brace, then hips, then feet — in that order. Tightness is usually guarding, not shortness, so this loads position instead of just stretching it. Weekly gauge: stand on one leg 30s/side — pelvis should stay level (Trendelenburg check). If it drops, the glute med is still offline and this block is the fix.",
+   steps:[{label:"90/90 Breathing Reset",dur:75,note:"Back on the floor, feet on a chair, hips and knees at 90°. 5 slow nasal breaths: ribs widen sideways, shoulders stay DOWN, long exhale drops the ribs. If your shoulders rise when you inhale, you are chest-breathing and the core never fires — this is step 1 of the restart."},
+          {label:"Glute Bridge + Exhale",dur:90,note:"2x8. Exhale fully at the top as you squeeze the glutes. Pairs the diaphragm with the glutes so the low back can stop doing their job."},
+          {label:"Active 90/90 Hip IR Lifts",dur:120,note:"2x6/side. Sit in 90/90 and lift the BACK ankle off the floor using hip rotation only — no leaning or twisting. Loaded internal rotation: the range stretching alone cannot give you."},
+          {label:"90/90 Adductor Lean",dur:75,note:"30s/side. From 90/90, lean toward the front leg until the inner thigh of the back leg loads. Tight adductors mimic tight hip flexors — front-hip pinch, stiff squats, low-back tension."},
+          {label:"Short Foot + Toe Yoga",dur:120,note:"60s/side. Short foot: pull the ball of the foot toward the heel without curling the toes, arch lifts. Then toe yoga: big toe up while little toes stay down, then swap. Rebuilds the base of the chain."}]},
   {id:"restore_joints",domain:"restore",title:"Full-Body Joint Prep",time:"4 min",tags:["stiffness","general"],
    body:"Circles through every major joint. A good first thing in the morning or before any session.",
    steps:[{label:"Neck circles",dur:60,note:"Slow, both directions."},
@@ -3714,7 +3721,7 @@ function AppInner({pin, user, onLogout}){
             {/* Mobility reminder */}
             <div style={{background:C.card,borderRadius:12,padding:"12px 14px",border:`1px solid ${C.border}`}}>
               <p style={{margin:"0 0 8px",fontSize:14,fontWeight:600,fontFamily:FD,color:C.yellow}}>Daily Mobility · 10 Min</p>
-              {[["Hip 90/90 Stretch","2 min"],["Couch Stretch","2 min"],["Thoracic Foam Roll","2 min"],["Band Shoulder Dislocates","2 min"],["Calf + Soleus","2 min"],["90/90 Hip Switches","5/side"],["Deep Squat Hold","60s"]].map(([t,tm],i)=>(
+              {[["Hip 90/90 Stretch","2 min"],["Couch Stretch","2 min"],["Thoracic Foam Roll","2 min"],["Band Shoulder Dislocates","2 min"],["Calf + Soleus","2 min"],["90/90 Hip Switches","5/side"],["Deep Squat Hold","60s"],["Restoration Reset (Mobility section)","8 min"]].map(([t,tm],i)=>(
                 <p key={i} style={{margin:"0 0 5px",fontSize:12,color:C.muted,fontFamily:FB}}><span style={{color:C.red}}>! </span><span style={{color:C.text,fontWeight:"bold"}}>{t}</span> - {tm}</p>
               ))}
               <p style={{margin:"8px 0 0",fontSize:12,color:C.muted,fontFamily:FB}}>See the Mobility section below for the full protocol.</p>
