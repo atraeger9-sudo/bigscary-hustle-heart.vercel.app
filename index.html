@@ -1649,6 +1649,40 @@ const SuppCard=({s,showCaff})=>{
 };
 
 // ── LOG MODAL (Full Progressive Overload) ─────────────────────────────────
+// AI form-demo videos (odd/technique movements only — standard lifts intentionally excluded)
+const FORM_VIDEOS={
+  "Copenhagen Plank (knee-supported)":"copenhagen-plank",
+  "Cossack Squat":"cossack-squat",
+  "ATG Split Squat":"atg-split-squat",
+};
+const FormVideoModal=({name,vkey,onClose})=>{
+  const [src,setSrc]=useState(()=>window.FORM_VIDEO_DATA?window.FORM_VIDEO_DATA[vkey]:null);
+  useEffect(()=>{
+    if(src) return;
+    if(!document.getElementById("formVideoDataScript")){
+      const s=document.createElement("script");
+      s.id="formVideoDataScript"; s.src="form-videos-data.js";
+      document.body.appendChild(s);
+    }
+    const t=setInterval(()=>{
+      if(window.FORM_VIDEO_DATA&&window.FORM_VIDEO_DATA[vkey]){ setSrc(window.FORM_VIDEO_DATA[vkey]); clearInterval(t); }
+    },200);
+    return ()=>clearInterval(t);
+  },[]);
+  return(
+  <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.88)",zIndex:400,display:"flex",alignItems:"center",justifyContent:"center",padding:16}} onClick={onClose}>
+    <div style={{width:"100%",maxWidth:430,background:C.card,borderRadius:14,padding:14,border:`1px solid ${C.border}`}} onClick={e=>e.stopPropagation()}>
+      <p style={{margin:"0 0 8px",fontSize:15,fontWeight:"bold",fontFamily:FC,color:C.text}}>{name}</p>
+      {src
+        ?<video src={src} autoPlay loop muted playsInline controls style={{width:"100%",borderRadius:10,background:"#000",display:"block"}}/>
+        :<p style={{margin:"18px 0",fontSize:13,color:C.muted,fontFamily:FB,textAlign:"center"}}>Loading form video…</p>}
+      <p style={{margin:"8px 0 0",fontSize:11,color:C.muted,fontFamily:FB}}>AI-generated form demo — the exercise note has your exact setup and cues.</p>
+      <button onClick={onClose} style={{width:"100%",marginTop:10,padding:"11px",borderRadius:10,background:C.surface,border:`1px solid ${C.border}`,color:C.text,fontSize:13,cursor:"pointer",fontFamily:FC,fontWeight:700}}>CLOSE</button>
+    </div>
+  </div>
+  );
+};
+
 const LogModal=({ex,hasNext,pc,lastSets,targets,week,phase,allHistory,onSave,onClose})=>{
   const baseline=!week||week<=1;
   const deloadWeek=isDeload(week||1);
@@ -1661,6 +1695,7 @@ const LogModal=({ex,hasNext,pc,lastSets,targets,week,phase,allHistory,onSave,onC
     ?workSets.map(s=>({...s,rir:s.rir||"",logged:false}))
     :Array.from({length:ex.s},()=>({r:"",w:"",rir:"",logged:false}));
   const [sets,setSets]=useState(initSets);
+  const [showVid,setShowVid]=useState(false);
   const [warmupIdx,setWarmupIdx]=useState(0);
   const [warmupsLogged,setWarmupsLogged]=useState(false);
   const [activeSet,setActiveSet]=useState(0);
@@ -1735,6 +1770,7 @@ const LogModal=({ex,hasNext,pc,lastSets,targets,week,phase,allHistory,onSave,onC
               <span style={{fontSize:11,padding:"2px 8px",borderRadius:4,background:pc+"22",color:pc,fontFamily:FC}}>
                 {ex.s} sets x {ex.r}{typeof ex.r==="number"?" reps":""}
               </span>
+              {FORM_VIDEOS[ex.n]&&<button onClick={()=>setShowVid(true)} style={{fontSize:11,padding:"2px 8px",borderRadius:4,background:C.steel+"33",color:C.text,border:`1px solid ${C.border}`,cursor:"pointer",fontFamily:FC,fontWeight:700}}>▶ FORM</button>}
               <span style={{fontSize:11,padding:"2px 8px",borderRadius:4,background:C.surface,color:C.muted,fontFamily:FC}}>
                 {compound?"Compound 2.5min":"Isolation 60s"}
               </span>
@@ -1753,6 +1789,8 @@ const LogModal=({ex,hasNext,pc,lastSets,targets,week,phase,allHistory,onSave,onC
             </button>
           </div>
         </div>
+
+        {showVid&&FORM_VIDEOS[ex.n]&&<FormVideoModal name={ex.n} vkey={FORM_VIDEOS[ex.n]} onClose={()=>setShowVid(false)}/>}
 
         {/* Exercise history */}
         {showHistory&&allHistory&&(
@@ -2251,6 +2289,7 @@ function AppInner({pin, user, onLogout}){
   const [tab,setTab]=useState("workout");
   const [di,setDi]=useState(0);
   const [lm,setLm]=useState(null);
+  const [formVid,setFormVid]=useState(null);
   const [timerOpen,setTimerOpen]=useState(false);
   const [mealDt,setMealDt]=useState("training");
   const [suppView,setSuppView]=useState("caff");
@@ -3371,6 +3410,7 @@ function AppInner({pin, user, onLogout}){
                         <div style={{flex:1,minWidth:0}}>
                           <div style={{display:"flex",alignItems:"center",gap:6,flexWrap:"wrap"}}>
                             <p style={{margin:0,fontSize:14,fontFamily:FC,fontWeight:700,color:done?C.muted:C.text,textDecoration:done?"line-through":"none"}}>{ex.n}</p>
+                            {FORM_VIDEOS[ex.n]&&<button onClick={(e)=>{e.stopPropagation();setFormVid(ex.n);}} style={{fontSize:11,padding:"2px 7px",borderRadius:4,background:pc+"22",color:pc,border:`1px solid ${pc}44`,cursor:"pointer",fontFamily:FC,fontWeight:700}}>▶ FORM</button>}
                             {ex.inj&&ex.inj!=="none"&&<span style={{fontSize:11,padding:"2px 5px",borderRadius:4,background:C.yellow+"22",color:C.yellow,fontFamily:FC}}>{ex.inj}</span>}
                             {deload&&<span style={{fontSize:11,padding:"2px 5px",borderRadius:4,background:C.yellow+"33",color:C.yellow,fontFamily:FC,fontWeight:700}}>DELOAD 60%</span>}
                             {isPR&&<span style={{fontSize:11,padding:"2px 6px",borderRadius:4,background:C.yellow,color:"#000",fontFamily:FC,fontWeight:700}}>PR!</span>}
@@ -4266,6 +4306,7 @@ function AppInner({pin, user, onLogout}){
         />
       )}
       {timerOpen&&<RestTimer onClose={()=>setTimerOpen(false)}/>}
+      {formVid&&FORM_VIDEOS[formVid]&&<FormVideoModal name={formVid} vkey={FORM_VIDEOS[formVid]} onClose={()=>setFormVid(null)}/>}
       {sessionDone&&(
         <SessionComplete
           wo={wo} data={data} ph={ph} di={di} week={currentWeek}
