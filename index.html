@@ -1654,6 +1654,7 @@ const FORM_VIDEOS={
   "Copenhagen Plank (knee-supported)":"copenhagen-plank",
   "Cossack Squat":"cossack-squat",
   "ATG Split Squat":"atg-split-squat",
+  "Active 90/90 Hip IR Lifts":"hip-ir-lift-9090",
 };
 const FormVideoModal=({name,vkey,onClose})=>{
   const [src,setSrc]=useState(()=>window.FORM_VIDEO_DATA?window.FORM_VIDEO_DATA[vkey]:null);
@@ -2236,9 +2237,11 @@ const AssessmentFlow=({onComplete,onClose})=>{
 const RoutineRunner=({routine,onComplete,onClose})=>{
   const [stepIdx,setStepIdx]=useState(0);
   const [timerKey,setTimerKey]=useState(0);
+  const [showVid,setShowVid]=useState(false);
   const step=routine.steps[stepIdx];
   const isLast=stepIdx===routine.steps.length-1;
   const next=()=>{
+    setShowVid(false);
     if(isLast) onComplete();
     else{setStepIdx(stepIdx+1);setTimerKey(timerKey+1);}
   };
@@ -2252,6 +2255,8 @@ const RoutineRunner=({routine,onComplete,onClose})=>{
         <p style={{margin:"8px 0 2px",fontSize:20,fontFamily:FD,color:C.greenBright}}>{routine.title}</p>
         <p style={{margin:"0 0 14px",fontSize:15,fontFamily:FC,fontWeight:700,color:C.text}}>{step.label}</p>
         <p style={{margin:"0 0 14px",fontSize:12,color:C.muted,fontFamily:FB,lineHeight:1.5}}>{step.note}</p>
+        {FORM_VIDEOS[step.label]&&<button onClick={()=>setShowVid(true)} style={{marginBottom:14,padding:"8px 12px",borderRadius:8,background:C.steel+"33",border:`1px solid ${C.border}`,color:C.text,fontSize:12,cursor:"pointer",fontFamily:FC,fontWeight:700}}>▶ WATCH FORM</button>}
+        {showVid&&FORM_VIDEOS[step.label]&&<FormVideoModal name={step.label} vkey={FORM_VIDEOS[step.label]} onClose={()=>setShowVid(false)}/>}
         <InlineTimer key={timerKey} seconds={step.dur} label={step.label} onDone={()=>{}}/>
         <button onClick={next} style={{width:"100%",marginTop:16,background:C.greenBright,color:"#000",border:"none",borderRadius:10,padding:"14px",fontSize:14,fontWeight:"bold",cursor:"pointer",fontFamily:FC,letterSpacing:"0.1em"}}>
           {isLast?"COMPLETE":"NEXT STEP"}
