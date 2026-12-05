@@ -1345,6 +1345,14 @@ const MOBILITY_LIBRARY=[
           {label:"Active 90/90 Hip IR Lifts",dur:120,note:"2x6/side. Sit in 90/90 and lift the BACK ankle off the floor using hip rotation only — no leaning or twisting. Loaded internal rotation: the range stretching alone cannot give you."},
           {label:"90/90 Adductor Lean",dur:75,note:"30s/side. From 90/90, lean toward the front leg until the inner thigh of the back leg loads. Tight adductors mimic tight hip flexors — front-hip pinch, stiff squats, low-back tension."},
           {label:"Short Foot + Toe Yoga",dur:120,note:"60s/side. Short foot: pull the ball of the foot toward the heel without curling the toes, arch lifts. Then toe yoga: big toe up while little toes stay down, then swap. Rebuilds the base of the chain."}]},
+  {id:"foundation_screen",domain:"reset",title:"Foundation Screen",time:"~11 min",pri:"HIGH",tags:["hips","back","shoulders","ankles","stiffness","general"],
+   body:"The baseline before the load: six stations that measure the foundation the Restoration Reset rebuilds — squat pattern, hip rotation, pelvic control, balance, shoulder reach, ankle range. Run it once as your baseline, then re-screen on Day 14 and compare. When you finish, record every station's result in the results note — it saves with the session in your mobility history, so the baseline and the Day 14 re-screen sit side by side. TWO-WEEK FOUNDATION EMPHASIS (guidance, not a program change): keep the 4 lift days, cap top sets around RPE 7, run the Restoration Reset daily, and give each station that fails a named drill from the Reset. At the Day 14 re-screen, restore full loading on the movements that cleared and keep corrective work only where the screen still fails.",
+   steps:[{label:"Overhead Squat — Self-Video Check",dur:120,note:"Film yourself from the front, then the side: 5 slow bodyweight squats with a dowel or your arms overhead. Score each criterion PASS or FAIL: (1) heels stay down, (2) knees track over the toes — no caving in, (3) arms stay overhead — no dropping forward, (4) depth at least parallel. You will record the score in the results note at the end, e.g. 'OHS: heels PASS, knees FAIL, arms PASS, depth PASS'."},
+          {label:"Hip Rotation — Seated 90/90 Check",dur:120,note:"Sit tall in 90/90 — front shin shows external rotation, back shin shows internal rotation. Compare how far each side rotates before your pelvis has to tilt or cheat to get more, then swap sides. Record which side is tighter in IR and in ER, e.g. 'Hip IR: L tighter than R. ER: even'. A clear left/right gap is a finding, not a detail."},
+          {label:"Trendelenburg — 30s Per Side",dur:90,note:"This is the Restoration Reset's weekly gauge, run here as part of the full screen — same check, same standard. Stand on one leg, hands on your pelvis, 30s per side. PASS: pelvis stays level. FAIL: the opposite hip drops — the standing leg's glute med is offline, and the Restoration Reset is the fix. Record L and R."},
+          {label:"Single-Leg Balance — Eyes Closed",dur:120,note:"Barefoot. Stand on one leg, close your eyes, start timing. Stop when the free foot touches down or you grab support. Best of 2 tries per side. Record the seconds for each side, e.g. 'Balance EC: L 12s, R 20s'. Under 10s on a side is a weak link."},
+          {label:"Shoulder Flexion — Wall Test",dur:90,note:"Back flat against a wall, ribs down, lower back touching. Raise one straight arm overhead and try to touch your thumb to the wall WITHOUT your lower back arching off it. Record PASS or FAIL per side, and note if one side clearly stops shorter than the other. This is the range your pressing lives in."},
+          {label:"Ankle Knee-to-Wall — Measure in cm",dur:120,note:"Face a wall with your big toe a measured distance away and drive the knee to touch the wall, heel glued down. Move the foot back until the heel is about to lift — that distance, toe to wall, is your score. Measure both sides in cm and record them, e.g. 'Ankle: L 9cm, R 12cm'. Under about 10cm limits squat depth."}]},
   {id:"restore_joints",domain:"restore",title:"Full-Body Joint Prep",time:"4 min",tags:["stiffness","general"],
    body:"Circles through every major joint. A good first thing in the morning or before any session.",
    steps:[{label:"Neck circles",dur:60,note:"Slow, both directions."},
@@ -2289,6 +2297,26 @@ const ConditioningRPEModal=({onSubmit,onClose})=>(
   </div>
 );
 
+// ── FOUNDATION SCREEN RESULTS ───────────────────────────────────────────
+// Same post-runner capture pattern as the conditioning RPE check: finishing
+// the Foundation Screen opens this note so the six station results are
+// stored on the mobility log entry itself (the app's log entries already
+// carry a free-text note — scans, weight and measurements all use "n").
+// Baseline and Day 14 re-screen entries can then be compared in history.
+const ScreenResultsModal=({value,onChange,onSubmit,onClose})=>(
+  <div style={{position:"fixed",inset:0,zIndex:300,display:"flex",alignItems:"flex-end",background:"rgba(0,0,0,0.92)"}} onClick={e=>{if(e.target===e.currentTarget)onClose();}}>
+    <div style={{width:"100%",maxWidth:430,margin:"0 auto",background:C.card,borderRadius:"16px 16px 0 0",padding:"24px 20px calc(40px + env(safe-area-inset-bottom))"}}>
+      <p style={{margin:"0 0 4px",fontSize:20,fontWeight:600,fontFamily:FD,color:C.blueBright}}>Record Your Results</p>
+      <p style={{margin:"0 0 14px",fontSize:12,color:C.muted,fontFamily:FB,lineHeight:1.5}}>Write the numbers while they're fresh — they save with this session in your mobility history, so the Day 14 re-screen has a baseline to compare against. Cover all six: overhead squat pass/fail, hip rotation tighter side, Trendelenburg L/R, balance seconds L/R, shoulder wall test L/R, ankle cm L/R.</p>
+      <textarea value={value} onChange={e=>onChange(e.target.value)} rows={4}
+        placeholder="e.g. OHS: heels PASS, knees FAIL, arms PASS, depth PASS. Hip IR: L tighter. Trendelenburg: L PASS, R FAIL. Balance: L 12s, R 20s. Shoulder: L PASS, R FAIL. Ankle: L 9cm, R 12cm."
+        style={{width:"100%",boxSizing:"border-box",padding:"10px 12px",borderRadius:8,background:C.surface,border:`1px solid ${C.border}`,color:C.text,fontSize:13,fontFamily:FB,lineHeight:1.5,resize:"vertical",marginBottom:12}}/>
+      <button onClick={onSubmit} style={{width:"100%",background:C.greenBright,color:"#000",border:"none",borderRadius:10,padding:"14px",fontSize:14,fontWeight:"bold",cursor:"pointer",fontFamily:FC,letterSpacing:"0.1em"}}>SAVE RESULTS</button>
+      <button onClick={onClose} style={{display:"block",margin:"10px auto 0",background:"none",border:"none",color:C.muted,fontSize:12,fontFamily:FB,cursor:"pointer"}}>Skip — log the screen without results</button>
+    </div>
+  </div>
+);
+
 function AppInner({pin, user, onLogout}){
   const [data,setData]=useState(()=>load(pin));
   const [tab,setTab]=useState("workout");
@@ -2324,6 +2352,8 @@ function AppInner({pin, user, onLogout}){
   const [ci,setCi]=useState(0);
   const [runningConditioning,setRunningConditioning]=useState(null);
   const [pendingConditioningRPE,setPendingConditioningRPE]=useState(null);
+  const [pendingScreen,setPendingScreen]=useState(null);
+  const [screenNote,setScreenNote]=useState("");
   const [showOpt,setShowOpt]=useState(false);
   const [armedSkill,setArmedSkill]=useState(null);
   const armTimerRef=useRef(null);
@@ -2446,8 +2476,19 @@ function AppInner({pin, user, onLogout}){
   // ── Mobility routine log ───────────────────────────────────────────────
   const mobilityLog=data.mobilityLog||[];
   const completeRoutine=(routine)=>{
+    // The Foundation Screen detours through the results note first (same
+    // pattern as conditioning -> RPE): its station measures are the point
+    // of the routine, so they are captured before the entry is written.
+    if(routine.id==="foundation_screen"){setRunningRoutine(null);setScreenNote("");setPendingScreen(routine);return;}
     persist({...data,mobilityLog:[...mobilityLog,{date:new Date().toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"}),routineId:routine.id,title:routine.title,ts:Date.now()}]});
     setRunningRoutine(null);
+  };
+  const logScreenResults=(note)=>{
+    const routine=pendingScreen;if(!routine)return;
+    const entry={date:new Date().toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"}),routineId:routine.id,title:routine.title,ts:Date.now()};
+    if(note&&note.trim())entry.n=note.trim();
+    persist({...data,mobilityLog:[...mobilityLog,entry]});
+    setPendingScreen(null);setScreenNote("");
   };
 
   // ── Conditioning (VO2max) log ──────────────────────────────────────────
@@ -3775,7 +3816,7 @@ function AppInner({pin, user, onLogout}){
             {/* Mobility reminder */}
             <div style={{background:C.card,borderRadius:12,padding:"12px 14px",border:`1px solid ${C.border}`}}>
               <p style={{margin:"0 0 8px",fontSize:14,fontWeight:600,fontFamily:FD,color:C.yellow}}>Daily Mobility · 10 Min</p>
-              {[["Hip 90/90 Stretch","2 min"],["Couch Stretch","2 min"],["Thoracic Foam Roll","2 min"],["Band Shoulder Dislocates","2 min"],["Calf + Soleus","2 min"],["90/90 Hip Switches","5/side"],["Deep Squat Hold","60s"],["Restoration Reset (Mobility section)","8 min"]].map(([t,tm],i)=>(
+              {[["Hip 90/90 Stretch","2 min"],["Couch Stretch","2 min"],["Thoracic Foam Roll","2 min"],["Band Shoulder Dislocates","2 min"],["Calf + Soleus","2 min"],["90/90 Hip Switches","5/side"],["Deep Squat Hold","60s"],["Restoration Reset (Mobility section)","8 min"],["Foundation Screen (Mobility section) — baseline, re-screen Day 14","~11 min"]].map(([t,tm],i)=>(
                 <p key={i} style={{margin:"0 0 5px",fontSize:12,color:C.muted,fontFamily:FB}}><span style={{color:C.red}}>! </span><span style={{color:C.text,fontWeight:"bold"}}>{t}</span> - {tm}</p>
               ))}
               <p style={{margin:"8px 0 0",fontSize:12,color:C.muted,fontFamily:FB}}>See the Mobility section below for the full protocol.</p>
@@ -3858,9 +3899,12 @@ function AppInner({pin, user, onLogout}){
               <div style={{background:C.card,borderRadius:12,padding:"14px 16px",border:`1px solid ${C.border}`,marginBottom:8}}>
                 <p style={{margin:"0 0 10px",fontSize:14,fontFamily:FC,fontWeight:700}}>Recent Sessions</p>
                 {mobilityLog.slice().reverse().slice(0,5).map((e,i)=>(
-                  <div key={i} style={{display:"flex",justifyContent:"space-between",padding:"5px 0",borderBottom:i<4?`1px solid ${C.border}33`:"none"}}>
-                    <span style={{fontSize:12,color:C.muted,fontFamily:FB}}>{e.date}</span>
-                    <span style={{fontSize:12,color:C.text,fontFamily:FC}}>{e.title}</span>
+                  <div key={i} style={{padding:"5px 0",borderBottom:i<4?`1px solid ${C.border}33`:"none"}}>
+                    <div style={{display:"flex",justifyContent:"space-between"}}>
+                      <span style={{fontSize:12,color:C.muted,fontFamily:FB}}>{e.date}</span>
+                      <span style={{fontSize:12,color:C.text,fontFamily:FC}}>{e.title}</span>
+                    </div>
+                    {e.n&&<p style={{margin:"3px 0 0",fontSize:12,color:C.steel,fontFamily:FB,lineHeight:1.5}}>{e.n}</p>}
                   </div>
                 ))}
               </div>
@@ -4338,6 +4382,14 @@ function AppInner({pin, user, onLogout}){
         <ConditioningRPEModal
           onSubmit={rpe=>logConditioningRPE(rpe)}
           onClose={()=>logConditioningRPE(null)}
+        />
+      )}
+      {pendingScreen&&(
+        <ScreenResultsModal
+          value={screenNote}
+          onChange={setScreenNote}
+          onSubmit={()=>logScreenResults(screenNote)}
+          onClose={()=>logScreenResults("")}
         />
       )}
     </div>
