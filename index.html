@@ -9,12 +9,12 @@
   <title>Big &amp; Scary — Hustle &amp; Heart</title>
   <link rel="manifest" href="/manifest.json"/>
   <link rel="apple-touch-icon" href="/logo.svg"/>
-  <meta name="theme-color" content="#12141A"/>
+  <meta name="theme-color" content="#0E1015"/>
   <link rel="preconnect" href="https://fonts.googleapis.com"/>
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Barlow+Condensed:wght@400;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet"/>
   <style>
     *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-    html,body,#root{height:100%;width:100%;background:#12141A}
+    html,body,#root{height:100%;width:100%;background:#0E1015}
     body{-webkit-font-smoothing:antialiased;overscroll-behavior:none}
     input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
     input[type=number]{-moz-appearance:textfield}
@@ -22,6 +22,11 @@
     *{-webkit-tap-highlight-color:transparent}
     button{transition:opacity 0.15s ease,transform 0.1s ease}
     button:active{transform:scale(0.97);opacity:0.85}
+    @keyframes bsFadeUp{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
+    .bs-view{animation:bsFadeUp 0.28s ease both}
+    input:focus{border-color:rgba(212,168,87,0.55)!important;box-shadow:0 0 0 3px rgba(212,168,87,0.14)}
+    button:focus-visible{outline:2px solid rgba(212,168,87,0.6);outline-offset:2px}
+    ::selection{background:#D4A857;color:#12141A}
   </style>
 </head>
 <body>
@@ -39,9 +44,9 @@ const {useState,useEffect,useRef,useCallback,useMemo} = React;
 // hard borders, one muted amber accent plus a sage/teal secondary instead of
 // one loud saturated color. Every reference below is by name (C.yellow,
 // C.card, etc.) so swapping hex values here restyles the whole app.
-const C={bg:"#12141A",surface:"#171A21",card:"#1A1D24",border:"#262A33",
+const C={bg:"#0E1015",surface:"#141824",card:"#191E2A",border:"#262D3F",
   yellow:"#D4A857",yellowDim:"#8A6E3A",red:"#C85C50",redDim:"#6B332C",
-  blue:"#4A7FBF",blueBright:"#6FA8DC",steel:"#8891A1",muted:"#767F90",
+  blue:"#4A7FBF",blueBright:"#6FA8DC",steel:"#98A2B5",muted:"#7E879C",
   text:"#E7E9EE",dim:"#2A2E38",green:"#5F9C8C",greenBright:"#6FAFA0",
   purple:"#9C7FB5",orange:"#C98A4B"};
 const FD="'Space Grotesk',sans-serif";
@@ -3392,7 +3397,7 @@ function AppInner({pin, user, onLogout}){
         </div>
 
         {/* Glass stat card */}
-        <div style={{background:"rgba(255,255,255,0.04)",backdropFilter:"blur(10px)",WebkitBackdropFilter:"blur(10px)",border:"1px solid rgba(255,255,255,0.08)",borderRadius:18,padding:"14px 16px",display:"flex",alignItems:"center",justifyContent:"space-between"}}>
+        <div style={{background:"rgba(255,255,255,0.04)",backdropFilter:"blur(10px)",WebkitBackdropFilter:"blur(10px)",border:"1px solid rgba(255,255,255,0.09)",borderRadius:20,padding:"14px 16px",display:"flex",alignItems:"center",justifyContent:"space-between",boxShadow:"0 10px 28px rgba(0,0,0,0.30)"}}>
           {needsSetup?(
             <div>
               <p style={{margin:"0 0 3px",fontSize:12,letterSpacing:"0.06em",color:C.muted,fontFamily:FB,fontWeight:600}}>BODY FAT</p>
@@ -3417,7 +3422,7 @@ function AppInner({pin, user, onLogout}){
         </div>
       </div>
 
-      <div style={{padding:"14px 14px 0"}}>
+      <div key={tab} className="bs-view" style={{padding:"14px 14px 0"}}>
 
         {/* ══ TODAY TAB ════════════════════════════════════════════════════ */}
         {tab==="today"&&(
@@ -3440,6 +3445,68 @@ function AppInner({pin, user, onLogout}){
             })()}
 
             <p style={{margin:"0 0 10px",fontSize:12,color:C.muted,fontFamily:FB}}>{new Date().toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric"})} · {PHASES[ph].label} · Week {currentWeek}</p>
+
+            {(()=>{
+              const rdy=readinessInfo;
+              const rCol=!rdy?C.muted:rdy.score>=80?C.greenBright:rdy.score>=65?C.yellow:C.red;
+              const RC=2*Math.PI*34;
+              const wSeries=weightEntries.slice(-10).map(e=>parseFloat(e.w)).filter(v=>isFinite(v)&&v>0);
+              let spark=null;
+              if(wSeries.length>1){
+                const mn=Math.min(...wSeries),mx=Math.max(...wSeries),rg=(mx-mn)||1;
+                const pts=wSeries.map((v,i)=>`${(i/(wSeries.length-1))*96},${26-((v-mn)/rg)*20}`).join(" ");
+                spark=(<svg width="96" height="30" viewBox="0 0 96 30" style={{display:"block",flexShrink:0}}><polyline points={pts} stroke={pc} strokeWidth="2" fill="none" strokeLinejoin="round" strokeLinecap="round"/></svg>);
+              }
+              const wDelta=(lastWeightEntry&&prevWeightEntry)?(parseFloat(lastWeightEntry.w)-parseFloat(prevWeightEntry.w)):null;
+              const adh=thisWeekAdherence;
+              return(
+                <div style={{background:`linear-gradient(135deg, ${pc}2E 0%, rgba(255,255,255,0.03) 58%)`,border:`1px solid ${pc}44`,borderRadius:20,padding:"16px",marginBottom:12,boxShadow:"0 12px 32px rgba(0,0,0,0.35)"}}>
+                  <div style={{display:"flex",gap:16,alignItems:"center"}}>
+                    <div style={{textAlign:"center",flexShrink:0}}>
+                      <svg width="84" height="84" viewBox="0 0 84 84" style={{display:"block"}}>
+                        <circle cx="42" cy="42" r="34" fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="7"/>
+                        {rdy&&<circle cx="42" cy="42" r="34" fill="none" stroke={rCol} strokeWidth="7" strokeLinecap="round" strokeDasharray={RC} strokeDashoffset={RC*(1-rdy.score/100)} transform="rotate(-90 42 42)" style={{transition:"stroke-dashoffset 0.5s ease"}}/>}
+                        <text x="42" y="48" textAnchor="middle" fill={C.text} fontSize="21" fontWeight="700" fontFamily={FD}>{rdy?rdy.score:"—"}</text>
+                      </svg>
+                      <p style={{margin:"3px 0 0",fontSize:11,color:C.muted,letterSpacing:"0.12em",fontFamily:FC,fontWeight:700}}>READINESS{rdy?` · ${rdy.label.toUpperCase()}`:""}</p>
+                      {!rdy&&<p style={{margin:"2px 0 0",fontSize:11,color:C.muted,fontFamily:FB}}>Log sleep to score</p>}
+                    </div>
+                    <div style={{flex:1,minWidth:0}}>
+                      <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-end",gap:10,marginBottom:12}}>
+                        <div>
+                          <p style={{margin:"0 0 2px",fontSize:11,color:C.muted,letterSpacing:"0.1em",fontFamily:FC,fontWeight:700}}>WEIGHT</p>
+                          {lastWeightEntry?(
+                            <p style={{margin:0,fontSize:19,fontWeight:700,fontFamily:FD,color:C.text,lineHeight:1.1}}>{parseFloat(lastWeightEntry.w)} lb{wDelta!==null&&<span style={{fontSize:12,color:wDelta<=0?C.greenBright:C.yellow,fontWeight:600}}> {wDelta>0?"+":""}{wDelta.toFixed(1)}</span>}</p>
+                          ):<p style={{margin:0,fontSize:12,color:C.muted,fontFamily:FB}}>No weigh-in yet</p>}
+                        </div>
+                        {spark}
+                      </div>
+                      {!needsSetup&&(
+                        <div style={{marginBottom:12}}>
+                          <div style={{display:"flex",justifyContent:"space-between",marginBottom:4}}>
+                            <span style={{fontSize:11,color:C.muted,letterSpacing:"0.1em",fontFamily:FC,fontWeight:700}}>BODY FAT</span>
+                            <span style={{fontSize:11,color:C.steel,fontFamily:FB}}>{curBF.toFixed(1)}% → {bfGoal.toFixed(1)}%</span>
+                          </div>
+                          <div style={{height:6,borderRadius:3,background:"rgba(255,255,255,0.08)",overflow:"hidden"}}>
+                            <div style={{width:`${Math.round(bfProg*100)}%`,height:"100%",background:C.greenBright,borderRadius:3,transition:"width 0.4s ease"}}/>
+                          </div>
+                        </div>
+                      )}
+                      <div>
+                        <div style={{display:"flex",justifyContent:"space-between",marginBottom:4}}>
+                          <span style={{fontSize:11,color:C.muted,letterSpacing:"0.1em",fontFamily:FC,fontWeight:700}}>THIS WEEK</span>
+                          <span style={{fontSize:11,color:C.steel,fontFamily:FB}}>{adh===null?"Not started":`${adh}% done`}</span>
+                        </div>
+                        <div style={{height:6,borderRadius:3,background:"rgba(255,255,255,0.08)",overflow:"hidden"}}>
+                          <div style={{width:`${adh||0}%`,height:"100%",background:pc,borderRadius:3,transition:"width 0.4s ease"}}/>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
+
 
             {missedSession&&(()=>{
               const dayDef=WO[missedSession.phase][missedSession.dayIndex];
@@ -3523,6 +3590,21 @@ function AppInner({pin, user, onLogout}){
                     <p style={{margin:0,fontSize:11,color:C.muted,textTransform:"uppercase"}}>{label}</p>
                   </div>
                 ))}
+              </div>
+              <div style={{marginBottom:12}}>
+                {[["cal","Calories",todayFuelTarget.cal,C.yellow],["p","Protein",todayFuelTarget.p,C.greenBright],["c","Carbs",todayFuelTarget.c,C.blueBright],["f","Fat",todayFuelTarget.f,C.steel]].map(([field,label,target,col])=>{
+                  const v=todayFuelEntry&&todayFuelEntry[field]!==null&&todayFuelEntry[field]!==undefined?parseFloat(todayFuelEntry[field])||0:0;
+                  const pct=target>0?Math.min(100,Math.round(v/target*100)):0;
+                  return(
+                    <div key={field} style={{display:"flex",alignItems:"center",gap:8,marginBottom:6}}>
+                      <span style={{width:58,fontSize:11,color:C.muted,fontFamily:FC,letterSpacing:"0.06em"}}>{label.toUpperCase()}</span>
+                      <div style={{flex:1,height:6,borderRadius:3,background:"rgba(255,255,255,0.07)",overflow:"hidden"}}>
+                        <div style={{width:`${pct}%`,height:"100%",background:col,borderRadius:3,transition:"width 0.4s ease"}}/>
+                      </div>
+                      <span style={{width:34,textAlign:"right",fontSize:11,color:C.steel,fontFamily:FB}}>{pct}%</span>
+                    </div>
+                  );
+                })}
               </div>
               <p style={{margin:"0 0 8px",fontSize:12,color:C.muted,fontFamily:FB,lineHeight:1.5}}>Enter the totals you have eaten so far. Save again later to update the same day.</p>
               <div style={{display:"flex",gap:8,marginBottom:10}}>
@@ -4733,10 +4815,12 @@ function AppInner({pin, user, onLogout}){
       </div>{/* end padding div */}
 
       {/* ── BOTTOM NAV ────────────────────────────────────────────────────── */}
-      <div style={{position:"fixed",bottom:0,left:"50%",transform:"translateX(-50%)",width:"100%",maxWidth:430,background:C.bg,borderTop:`1px solid rgba(255,255,255,0.06)`,display:"flex",paddingBottom:"calc(16px + env(safe-area-inset-bottom))"}}>
+      <div style={{position:"fixed",bottom:0,left:"50%",transform:"translateX(-50%)",width:"100%",maxWidth:430,background:"rgba(14,16,21,0.86)",backdropFilter:"blur(14px)",WebkitBackdropFilter:"blur(14px)",borderTop:`1px solid rgba(255,255,255,0.08)`,display:"flex",paddingBottom:"calc(16px + env(safe-area-inset-bottom))"}}>
         {NAV.map(n=>(
           <button key={n.id} onClick={()=>setTab(n.id)} style={{flex:1,background:"none",border:"none",padding:"12px 4px 2px",cursor:"pointer",display:"flex",flexDirection:"column",alignItems:"center",gap:5}}>
-            <Ic n={n.ic} sz={19} col={tab===n.id?pc:C.muted}/>
+            <span style={{display:"flex",alignItems:"center",justifyContent:"center",width:46,height:26,borderRadius:13,background:tab===n.id?pc+"26":"transparent",transition:"background 0.2s ease"}}>
+              <Ic n={n.ic} sz={19} col={tab===n.id?pc:C.muted}/>
+            </span>
             <span style={{fontSize:11,color:tab===n.id?pc:C.muted,fontWeight:tab===n.id?600:500,fontFamily:FB}}>{n.lb}</span>
           </button>
         ))}
