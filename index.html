@@ -407,6 +407,30 @@ const personalIncrement = (history, ex) => {
   return inc === defInc ? null : inc;
 };
 
+// ── Athlete OS rules: explicit progression suggestions ─────────────────
+// Parse the top of an exercise's rep target. Only simple rep targets and
+// simple ranges qualify; timed work, clusters, superset pair counts and
+// other composite notation return null so the rule never guesses.
+const repTopForExercise = (ex) => {
+  if (!ex || ex.nw) return null;
+  if (typeof ex.r === "number") return ex.r > 0 ? ex.r : null;
+  const raw = String(ex.r || "").trim();
+  if (!raw || /[+/x×]|\d\s*-\s*\d\s*-\s*\d/i.test(raw) || /\b(sec|secs|second|seconds|min|mins|minute|minutes|s|m)\b/i.test(raw.replace(/\s*ea\s*$/i, ""))) return null;
+  const range = /^(\d+)\s*-\s*(\d+)(?:\s*ea)?$/i.exec(raw);
+  if (range) return parseInt(range[2]) || null;
+  const single = /^(\d+)(?:\s*ea)?$/i.exec(raw);
+  return single ? parseInt(single[1]) || null : null;
+};
+// A session qualifies when every logged work set carries a real weight
+// and reaches the top rep target. Warm-up and burnout sets do not count.
+const sessionHitTop = (sets, ex) => {
+  const top = repTopForExercise(ex);
+  if (!top) return false;
+  const work = (sets || []).filter(s => !s.isWarmup && !s.isBurnout);
+  if (!work.length || work.length < Math.max(1, (ex.s || 1) - 1)) return false;
+  return work.every(s => (parseFloat(s.w) || 0) > 0 && (parseInt(s.r) || 0) >= top);
+};
+
 // Warm-up sets generator
 const calcWarmups = (workWeight, ex) => {
   if (!workWeight || ex.nw || parseFloat(workWeight) < 45) return [];
@@ -2328,7 +2352,7 @@ const ScreenResultsModal=({value,onChange,onSubmit,onClose})=>(
 
 function AppInner({pin, user, onLogout}){
   const [data,setData]=useState(()=>load(pin));
-  const [tab,setTab]=useState("workout");
+  const [tab,setTab]=useState("today");
   const [di,setDi]=useState(0);
   const [lm,setLm]=useState(null);
   const [formVid,setFormVid]=useState(null);
@@ -2381,6 +2405,8 @@ function AppInner({pin, user, onLogout}){
   const [healthBanner,setHealthBanner]=useState(null);
   const [healthPaste,setHealthPaste]=useState("");
   const [healthPasteMsg,setHealthPasteMsg]=useState("");
+  const [fuelForm,setFuelForm]=useState(null);
+  const [fuelMsg,setFuelMsg]=useState("");
 
   const persist=useCallback(nd=>{setData(nd);save(nd,pin);},[pin]);
 
@@ -2467,8 +2493,8 @@ function AppInner({pin, user, onLogout}){
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[]);
 
-  // The sync banner lives only on Train and clears when you leave it.
-  useEffect(()=>{ if(tab!=="workout")setHealthBanner(null); },[tab]);
+  // The sync banner lives on Today and Train, and clears when you leave both.
+  useEffect(()=>{ if(tab!=="workout"&&tab!=="today")setHealthBanner(null); },[tab]);
 
   // ── Goals ──────────────────────────────────────────────────────────────
   const goals=data.goals||[];
@@ -2591,6 +2617,9 @@ function AppInner({pin, user, onLogout}){
     });
     nd.sessionNotes={};
     nd.conditioningLog=[];
+    delete nd.progressionDecisions;
+    delete nd.scheduleDecisions;
+    delete nd.scheduleOverrides;
     delete nd.weekOverride;
     nd.programStart=isoToday();
     persist(nd);
@@ -2674,7 +2703,18 @@ function AppInner({pin, user, onLogout}){
     // week's save also lives under its WK key).
     const hist=getHistory(ei);
     const fullHist=(hist.length&&JSON.stringify(hist[hist.length-1])===JSON.stringify(last))?hist:[...hist,last];
-    return calcTarget(last,WO[ph][di].ex[ei],currentWeek,ph,{history:fullHist,readiness:readinessInfo});
+    const calculated=calcTarget(last,WO[ph][di].ex[ei],currentWeek,ph,{history:fullHist,readiness:readinessInfo});
+    if(!calculated||deload)return calculated;
+    // An accepted Athlete OS progression is the only way this rule changes
+    // a displayed target: shift the calculated target so its first work
+    // set lands exactly on the weight Andrew accepted. Nothing is applied
+    // from a suggestion he has not tapped.
+    const decisions=data.progressionDecisions||{};
+    const accepted=Object.values(decisions).find(d=>d&&d.status==="accepted"&&d.phase===ph&&d.dayIndex===di&&d.exerciseIndex===ei&&d.lastWeek<currentWeek);
+    if(!accepted)return calculated;
+    const delta=(parseFloat(accepted.toWeight)||0)-weekTopW(last);
+    if(!delta)return calculated;
+    return calculated.map(s=>s.isBurnout?s:{...s,w:Math.max(0,(parseFloat(s.w)||0)+delta).toString(),autoNote:`Accepted progression: ${accepted.fromWeight} → ${accepted.toWeight} lb (+${accepted.increment} lb)`});
   };
 
   // Plateau flags: exercises in the current phase whose last two logged
@@ -2702,6 +2742,185 @@ function AppInner({pin, user, onLogout}){
     });
     return names;
   })();
+
+  // ── Athlete OS: Today view, schedule rules, Fuel log ─────────────────
+  // Everything in this block is derived from this profile's existing
+  // local data. New persisted keys are additive only: fuelLog (daily
+  // totals Andrew enters), progressionDecisions (suggestions he tapped),
+  // scheduleDecisions and scheduleOverrides (missed-day choices).
+  const athleteTodayIso=isoToday();
+  const dateForIso=(iso)=>{ const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(iso||""); return m?new Date(+m[1],+m[2]-1,+m[3]):new Date(); };
+  const isoForDate=(d)=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+  const addDaysIso=(iso,n)=>{ const d=dateForIso(iso); d.setDate(d.getDate()+n); return isoForDate(d); };
+  const displayForIso=(iso)=>dateForIso(iso).toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric"});
+  const weekForDate=(d)=>{
+    if(!data.programStart)return currentWeek;
+    const start=dateForIso(data.programStart);
+    const diff=Math.floor((d-start)/(1000*60*60*24*7));
+    return Math.max(1,Math.min(12,diff+1));
+  };
+  const sessionHasLog=(sess)=>{
+    if(!sess)return false;
+    const dayDef=WO[sess.phase]&&WO[sess.phase][sess.dayIndex];
+    if(!dayDef)return false;
+    return dayDef.ex.some((ex,e2)=>{
+      if(data[DK(sess.phase,sess.dayIndex,e2,sess.week)])return true;
+      const sets=data[WK(sess.phase,sess.dayIndex,e2,sess.week)]||[];
+      return sets.some(s=>s&&(s.w||s.r));
+    });
+  };
+  const sessionForIso=(iso)=>{
+    const override=(data.scheduleOverrides||{})[iso];
+    if(override&&WO[override.phase]&&WO[override.phase][override.dayIndex]){
+      return {iso,phase:override.phase,week:override.week,dayIndex:override.dayIndex,sourceIso:override.sourceIso||iso,moved:!!override.sourceIso&&override.sourceIso!==iso};
+    }
+    const d=dateForIso(iso);
+    const dayIndex={1:0,2:1,4:2,5:3}[d.getDay()];
+    if(dayIndex===undefined)return null;
+    const week=weekForDate(d);
+    return {iso,phase:phaseFromWeek(week),week,dayIndex,sourceIso:iso,moved:false};
+  };
+  const todaySession=sessionForIso(athleteTodayIso);
+  const sessionProgress=(sess)=>{
+    if(!sess)return null;
+    const dayDef=WO[sess.phase][sess.dayIndex];
+    const done=dayDef.ex.filter((ex,e2)=>!!data[DK(sess.phase,sess.dayIndex,e2,sess.week)]).length;
+    const coreDone=dayDef.ex.filter((ex,e2)=>ex.core&&!!data[DK(sess.phase,sess.dayIndex,e2,sess.week)]).length;
+    const coreTotal=dayDef.ex.filter(ex=>ex.core).length;
+    return {done,total:dayDef.ex.length,coreDone,coreTotal};
+  };
+  const todayProgress=sessionProgress(todaySession);
+  const missedSession=(()=>{
+    for(let n=1;n<=7;n++){
+      const iso=addDaysIso(athleteTodayIso,-n);
+      if(data.programStart&&iso<data.programStart)continue;
+      const sess=sessionForIso(iso);
+      if(!sess)continue;
+      if((data.scheduleDecisions||{})[iso])continue;
+      if(sessionHasLog(sess))continue;
+      return sess;
+    }
+    return null;
+  })();
+  const decideMissedSession=(action)=>{
+    if(!missedSession)return;
+    const decisions={...(data.scheduleDecisions||{}),[missedSession.iso]:{action,ts:Date.now()}};
+    if(action!=="moved"){ persist({...data,scheduleDecisions:decisions}); return; }
+    const overrides={...(data.scheduleOverrides||{}),[athleteTodayIso]:{phase:missedSession.phase,week:missedSession.week,dayIndex:missedSession.dayIndex,sourceIso:missedSession.sourceIso||missedSession.iso}};
+    const nd={...data,scheduleDecisions:decisions,scheduleOverrides:overrides};
+    if(missedSession.week!==currentWeek)nd.weekOverride=missedSession.week;
+    persist(nd);
+    setDi(missedSession.dayIndex);
+  };
+  const openSession=(sess)=>{
+    if(!sess)return;
+    setDi(sess.dayIndex);
+    setTab("workout");
+  };
+
+  // Fuel targets for a given date, using that date's scheduled type and
+  // this profile's own numbers. Andrew's pinned macros come from his
+  // USERS entry exactly as the Fuel tab does; any other profile scales
+  // the shared plan by its own calorie target. Beaudy's stored targets
+  // are never rewritten by these calculations.
+  const fuelTargetsForIso=(iso)=>{
+    const sess=sessionForIso(iso);
+    const dt=sess?"training":"rest";
+    const p2=sess?sess.phase:phaseFromWeek(weekForDate(dateForIso(iso)));
+    const base=MEALS.find(m=>m.ph===p2&&m.dt===dt)||MEALS.find(m=>m.dt===dt)||MEALS[0];
+    if(!myStats)return {dt,cal:base.cal,p:base.p,c:base.c,f:base.f};
+    const cal=((dt==="training"?myStats.trainCal:myStats.restCal)||base.cal)+(parseInt(data.calAdjust)||0);
+    const pinned=(USERS[pin]&&USERS[pin].stats)?(dt==="training"?USERS[pin].stats.trainMacros:USERS[pin].stats.restMacros)||null:null;
+    if(pinned)return {dt,cal,p:pinned.p,c:pinned.c,f:pinned.f};
+    const factor=base.cal?cal/base.cal:1;
+    return {dt,cal,p:Math.round(base.p*factor),c:Math.round(base.c*factor),f:Math.round(base.f*factor)};
+  };
+  const fuelLogEntries=[...(data.fuelLog||[])].sort((a,b)=>(a.iso||"")<(b.iso||"")?-1:(a.iso||"")>(b.iso||"")?1:0);
+  const todayFuelEntry=fuelLogEntries.find(e=>e.iso===athleteTodayIso)||null;
+  const todayFuelTarget=fuelTargetsForIso(athleteTodayIso);
+  const fuelField=(field)=>{
+    if(fuelForm&&Object.prototype.hasOwnProperty.call(fuelForm,field))return fuelForm[field];
+    return todayFuelEntry&&todayFuelEntry[field]!==undefined&&todayFuelEntry[field]!==null?String(todayFuelEntry[field]):"";
+  };
+  const saveFuelLog=()=>{
+    const raw={cal:fuelField("cal"),p:fuelField("p"),c:fuelField("c"),f:fuelField("f")};
+    if(!Object.values(raw).some(v=>String(v).trim()!=="")){ setFuelMsg("Enter at least one total first."); return; }
+    const entry={iso:athleteTodayIso,date:displayForIso(athleteTodayIso),
+      cal:raw.cal===""?null:parseFloat(raw.cal),p:raw.p===""?null:parseFloat(raw.p),
+      c:raw.c===""?null:parseFloat(raw.c),f:raw.f===""?null:parseFloat(raw.f),
+      targetCal:todayFuelTarget.cal,targetP:todayFuelTarget.p,ts:Date.now()};
+    const next=[...fuelLogEntries.filter(e=>e.iso!==athleteTodayIso),entry].sort((a,b)=>a.iso<b.iso?-1:a.iso>b.iso?1:0);
+    persist({...data,fuelLog:next});
+    setFuelForm(null);
+    setFuelMsg("Saved for today.");
+  };
+  // Protein flag: the last three completed days must all have a Fuel log
+  // entry, and every one must land below that day's own protein target.
+  // A day with no entry is unknown, not a miss — it never triggers this.
+  const proteinFlag=(()=>{
+    const isos=[1,2,3].map(n=>addDaysIso(athleteTodayIso,-n));
+    const entries=isos.map(iso=>fuelLogEntries.find(e=>e.iso===iso));
+    if(entries.some(e=>!e||e.p===null||e.p===undefined))return null;
+    const lows=entries.map((e,i)=>{
+      const target=parseFloat(e.targetP)||fuelTargetsForIso(isos[i]).p;
+      return {iso:isos[i],p:parseFloat(e.p),target};
+    });
+    return lows.every(x=>isFinite(x.p)&&x.p<x.target)?lows:null;
+  })();
+
+  // Progression suggestions: the last two logged sessions for an exercise
+  // occurrence both hit the top of its rep target. A suggestion changes
+  // nothing until Andrew taps Accept (see getTargets); Not now dismisses
+  // that exact suggestion.
+  const progressionSuggestions=(()=>{
+    const out=[];
+    const decisions=data.progressionDecisions||{};
+    WO.forEach((phaseDays,p2)=>{
+      if(p2!==ph)return;
+      phaseDays.forEach((day,d2)=>{
+        day.ex.forEach((ex,e2)=>{
+          if(!repTopForExercise(ex))return;
+          const logged=[];
+          for(let w=1;w<=12;w++){ const sets=data[WK(p2,d2,e2,w)]; if(sets&&sets.some(s=>s&&(s.w||s.r)))logged.push({week:w,sets}); }
+          if(logged.length<2)return;
+          const prev=logged[logged.length-2],last=logged[logged.length-1];
+          if(last.week<=prev.week||isDeload(last.week))return;
+          if(!sessionHitTop(prev.sets,ex)||!sessionHitTop(last.sets,ex))return;
+          const fromWeight=weekTopW(last.sets);
+          if(!(fromWeight>0))return;
+          const increment=isLowerBody(ex.n)?10:5;
+          const id=`${p2}_${d2}_${e2}_${last.week}`;
+          if(decisions[id])return;
+          out.push({id,phase:p2,dayIndex:d2,exerciseIndex:e2,name:ex.n,dayLabel:day.day,lastWeek:last.week,prevWeek:prev.week,fromWeight,toWeight:fromWeight+increment,increment,top:repTopForExercise(ex)});
+        });
+      });
+    });
+    return out;
+  })();
+  const decideProgression=(suggestion,status)=>{
+    persist({...data,progressionDecisions:{...(data.progressionDecisions||{}),[suggestion.id]:{
+      status,phase:suggestion.phase,dayIndex:suggestion.dayIndex,exerciseIndex:suggestion.exerciseIndex,
+      name:suggestion.name,lastWeek:suggestion.lastWeek,fromWeight:suggestion.fromWeight,
+      toWeight:suggestion.toWeight,increment:suggestion.increment,ts:Date.now(),
+    }}});
+  };
+  const acceptedProgressions=Object.values(data.progressionDecisions||{}).filter(d=>d&&d.status==="accepted"&&d.phase===ph&&d.lastWeek<currentWeek&&!data[WK(d.phase,d.dayIndex,d.exerciseIndex,currentWeek)]);
+
+  // Body, sleep and mobility snapshots for the Today view.
+  const wlogByTime=[...(data.wlog||[])].sort((a,b)=>((a.ts||new Date(a.date).getTime()||0)-(b.ts||new Date(b.date).getTime()||0)));
+  const weightEntries=wlogByTime.filter(e=>parseFloat(e.w)>0);
+  const lastWeightEntry=weightEntries[weightEntries.length-1]||null;
+  const prevWeightEntry=weightEntries[weightEntries.length-2]||null;
+  const sleepEntries=wlogByTime.filter(e=>parseFloat(e.sleep)>0);
+  const lastSleepEntry=sleepEntries[sleepEntries.length-1]||null;
+  const scansByTime=[...(data.scans||[])].sort((a,b)=>((a.ts||new Date(a.date).getTime()||0)-(b.ts||new Date(b.date).getTime()||0)));
+  const bfEntries=scansByTime.filter(e=>parseFloat(e.bf)>0);
+  const lastBFEntry=bfEntries[bfEntries.length-1]||null;
+  const prevBFEntry=bfEntries[bfEntries.length-2]||null;
+  const todayDisplay=new Date().toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"});
+  const todayMobility=mobilityLog.filter(e=>e.date===todayDisplay);
+  const lastFoundationScreen=[...mobilityLog].reverse().find(e=>e.routineId==="foundation_screen")||null;
+  const lastFoundationEmphasis=[...mobilityLog].reverse().find(e=>e.routineId==="foundation_emphasis")||null;
 
   const nextExIdx=(fromIdx,src)=>{
     const exs=WO[ph][di].ex;
@@ -3022,6 +3241,7 @@ function AppInner({pin, user, onLogout}){
 
   // NAV
   const NAV=[
+    {id:"today",ic:"daily",lb:"Today"},
     {id:"workout",ic:"dumbbell",lb:"Train"},
     {id:"meals",  ic:"meals",   lb:"Fuel"},
     {id:"daily",  ic:"daily",   lb:"Daily"},
@@ -3198,6 +3418,169 @@ function AppInner({pin, user, onLogout}){
       </div>
 
       <div style={{padding:"14px 14px 0"}}>
+
+        {/* ══ TODAY TAB ════════════════════════════════════════════════════ */}
+        {tab==="today"&&(
+          <div>
+            {healthBanner&&(()=>{
+              const p=healthBanner;
+              const parts=[];
+              if(p.sleep!==undefined)parts.push(`Sleep ${p.sleep}h`);
+              if(p.weight!==undefined)parts.push(`Weight ${p.weight} lb`);
+              if(p.bf!==undefined)parts.push(`BF ${p.bf}%`);
+              if(p.steps!==undefined)parts.push(`Steps ${p.steps.toLocaleString("en-US")}`);
+              return(
+                <div style={{background:C.green+"18",borderRadius:10,padding:"10px 12px",marginBottom:10,border:`1px solid ${C.green}55`,display:"flex",alignItems:"flex-start",gap:10}}>
+                  <p style={{margin:0,flex:1,fontSize:12,color:C.text,fontFamily:FB,lineHeight:1.5}}>
+                    <span style={{color:C.green,fontFamily:FC,fontWeight:700}}>Apple Health synced</span> · {isoToDisplay(p.date)}{parts.length?`: ${parts.join(" · ")}`:""}
+                  </p>
+                  <button onClick={()=>setHealthBanner(null)} aria-label="Dismiss" style={{background:"none",border:"none",color:C.muted,fontSize:14,cursor:"pointer",padding:"0 2px",lineHeight:1}}>✕</button>
+                </div>
+              );
+            })()}
+
+            <p style={{margin:"0 0 10px",fontSize:12,color:C.muted,fontFamily:FB}}>{new Date().toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric"})} · {PHASES[ph].label} · Week {currentWeek}</p>
+
+            {missedSession&&(()=>{
+              const dayDef=WO[missedSession.phase][missedSession.dayIndex];
+              return(
+                <div style={{background:C.yellow+"14",borderRadius:14,padding:"14px 16px",marginBottom:12,border:`1px solid ${C.yellow}55`}}>
+                  <p style={{margin:"0 0 4px",fontSize:12,color:C.yellow,letterSpacing:"0.12em",textTransform:"uppercase",fontFamily:FC,fontWeight:700}}>Missed session</p>
+                  <p style={{margin:"0 0 10px",fontSize:13,color:C.text,fontFamily:FB,lineHeight:1.5}}>
+                    {dayDef.day} — {dayDef.label} ({displayForIso(missedSession.iso)}) has no logged work.
+                  </p>
+                  <div style={{display:"flex",gap:8}}>
+                    <button onClick={()=>decideMissedSession("moved")} style={{flex:1,background:C.yellow,color:"#000",border:"none",borderRadius:8,padding:"11px",fontSize:12,fontWeight:700,cursor:"pointer",fontFamily:FC}}>MOVE TO TODAY</button>
+                    <button onClick={()=>decideMissedSession("skipped")} style={{flex:1,background:C.surface,color:C.text,border:`1px solid ${C.border}`,borderRadius:8,padding:"11px",fontSize:12,fontWeight:700,cursor:"pointer",fontFamily:FC}}>MARK AS SKIP</button>
+                  </div>
+                </div>
+              );
+            })()}
+
+            <div style={{background:C.card,borderRadius:18,padding:"16px",marginBottom:12,border:`1px solid ${pc}44`,boxShadow:"0 8px 24px rgba(0,0,0,0.25)"}}>
+              <p style={{margin:"0 0 6px",fontSize:12,color:pc,letterSpacing:"0.12em",textTransform:"uppercase",fontFamily:FC,fontWeight:700}}>Today's lift</p>
+              {todaySession?(()=>{
+                const dayDef=WO[todaySession.phase][todaySession.dayIndex];
+                return(
+                  <div>
+                    <p style={{margin:"0 0 4px",fontSize:20,fontWeight:600,fontFamily:FD,color:C.text}}>{dayDef.day} — {dayDef.label}</p>
+                    <p style={{margin:"0 0 6px",fontSize:12,color:C.steel,fontFamily:FB,lineHeight:1.5}}>{dayDef.focus}</p>
+                    <p style={{margin:"0 0 12px",fontSize:12,color:C.muted,fontFamily:FB}}>
+                      {PHASES[todaySession.phase].label} · Week {todaySession.week} · Core {todayProgress.coreDone}/{todayProgress.coreTotal} done · All exercises {todayProgress.done}/{todayProgress.total} done
+                      {todaySession.moved?` · Moved from ${displayForIso(todaySession.sourceIso)}`:""}
+                    </p>
+                    <button onClick={()=>openSession(todaySession)} style={{width:"100%",background:pc,color:"#000",border:"none",borderRadius:9,padding:"12px",fontSize:13,fontWeight:700,cursor:"pointer",fontFamily:FC,letterSpacing:"0.06em"}}>OPEN IN TRAIN</button>
+                  </div>
+                );
+              })():(
+                <div>
+                  <p style={{margin:"0 0 4px",fontSize:20,fontWeight:600,fontFamily:FD,color:C.text}}>Rest day</p>
+                  <p style={{margin:0,fontSize:12,color:C.steel,fontFamily:FB,lineHeight:1.5}}>No lift is scheduled today. Mobility, conditioning and Fuel are below.</p>
+                </div>
+              )}
+            </div>
+
+            {(progressionSuggestions.length>0||acceptedProgressions.length>0)&&(
+              <div style={{background:C.card,borderRadius:14,padding:"14px 16px",marginBottom:12,border:`1px solid ${C.green}44`}}>
+                <p style={{margin:"0 0 8px",fontSize:12,color:C.green,letterSpacing:"0.12em",textTransform:"uppercase",fontFamily:FC,fontWeight:700}}>Progression suggestions</p>
+                {progressionSuggestions.slice(0,4).map(s=>(
+                  <div key={s.id} style={{padding:"9px 0",borderBottom:`1px solid ${C.border}33`}}>
+                    <p style={{margin:"0 0 4px",fontSize:13,color:C.text,fontFamily:FB,lineHeight:1.5}}>
+                      <strong>{s.name}</strong> — {s.fromWeight} → {s.toWeight} lb (+{s.increment} lb). The last two logged sessions hit {s.top} reps on every work set.
+                    </p>
+                    <div style={{display:"flex",gap:8}}>
+                      <button onClick={()=>decideProgression(s,"accepted")} style={{flex:1,background:C.green,color:"#000",border:"none",borderRadius:8,padding:"9px",fontSize:12,fontWeight:700,cursor:"pointer",fontFamily:FC}}>ACCEPT +{s.increment} LB</button>
+                      <button onClick={()=>decideProgression(s,"dismissed")} style={{flex:1,background:C.surface,color:C.text,border:`1px solid ${C.border}`,borderRadius:8,padding:"9px",fontSize:12,fontWeight:700,cursor:"pointer",fontFamily:FC}}>NOT NOW</button>
+                    </div>
+                  </div>
+                ))}
+                {acceptedProgressions.slice(0,4).map((d,i)=>(
+                  <p key={i} style={{margin:"8px 0 0",fontSize:12,color:C.green,fontFamily:FB,lineHeight:1.5}}>
+                    Accepted: {d.name} {d.fromWeight} → {d.toWeight} lb. It will show as the target the next time that lift is trained.
+                  </p>
+                ))}
+              </div>
+            )}
+
+            {proteinFlag&&(
+              <div style={{background:C.red+"14",borderRadius:14,padding:"14px 16px",marginBottom:12,border:`1px solid ${C.red}55`}}>
+                <p style={{margin:"0 0 4px",fontSize:12,color:C.red,letterSpacing:"0.12em",textTransform:"uppercase",fontFamily:FC,fontWeight:700}}>Protein flag</p>
+                <p style={{margin:0,fontSize:13,color:C.text,fontFamily:FB,lineHeight:1.5}}>
+                  Protein landed below target on each of the last three logged days: {proteinFlag.map(x=>`${displayForIso(x.iso)} ${Math.round(x.p)}/${Math.round(x.target)}g`).join(" · ")}.
+                </p>
+              </div>
+            )}
+
+            <div style={{background:C.card,borderRadius:18,padding:"16px",marginBottom:12,border:`1px solid ${C.border}`}}>
+              <div style={{display:"flex",justifyContent:"space-between",alignItems:"baseline",gap:10,marginBottom:10}}>
+                <p style={{margin:0,fontSize:16,fontWeight:600,fontFamily:FD,color:C.text}}>Fuel today</p>
+                <span style={{fontSize:12,color:pc,fontFamily:FC,fontWeight:700}}>{todayFuelTarget.dt==="training"?"TRAINING":"REST"} TARGET</span>
+              </div>
+              <div style={{display:"flex",gap:8,marginBottom:12}}>
+                {[["cal","kcal",todayFuelTarget.cal,C.yellow],["p","protein",todayFuelTarget.p,C.green],["c","carbs",todayFuelTarget.c,C.blue],["f","fat",todayFuelTarget.f,C.steel]].map(([field,label,target,col])=>(
+                  <div key={field} style={{flex:1,textAlign:"center",background:"rgba(255,255,255,0.03)",borderRadius:12,padding:"10px 4px",border:`1px solid ${col}33`}}>
+                    <p style={{margin:0,fontSize:14,fontWeight:600,fontFamily:FD,color:col}}>{todayFuelEntry&&todayFuelEntry[field]!==null&&todayFuelEntry[field]!==undefined?Math.round(todayFuelEntry[field]):"—"}<span style={{fontSize:11,color:C.muted}}> / {Math.round(target)}</span></p>
+                    <p style={{margin:0,fontSize:11,color:C.muted,textTransform:"uppercase"}}>{label}</p>
+                  </div>
+                ))}
+              </div>
+              <p style={{margin:"0 0 8px",fontSize:12,color:C.muted,fontFamily:FB,lineHeight:1.5}}>Enter the totals you have eaten so far. Save again later to update the same day.</p>
+              <div style={{display:"flex",gap:8,marginBottom:10}}>
+                {[["cal","Calories"],["p","Protein g"],["c","Carbs g"],["f","Fat g"]].map(([field,label])=>(
+                  <div key={field} style={{flex:1}}>
+                    <p style={{margin:"0 0 4px",fontSize:11,color:C.muted,fontFamily:FC,letterSpacing:"0.06em"}}>{label.toUpperCase()}</p>
+                    <input value={fuelField(field)} inputMode="decimal" type="number" placeholder="0"
+                      onChange={e=>setFuelForm({cal:fuelField("cal"),p:fuelField("p"),c:fuelField("c"),f:fuelField("f"),[field]:e.target.value})}
+                      style={{width:"100%",boxSizing:"border-box",background:C.bg,border:`1px solid ${C.border}`,borderRadius:8,padding:"10px 6px",color:C.text,fontSize:15,fontFamily:FC,outline:"none",textAlign:"center",fontWeight:"bold"}}/>
+                  </div>
+                ))}
+              </div>
+              <button onClick={saveFuelLog} style={{width:"100%",background:pc,color:"#000",border:"none",borderRadius:9,padding:"11px",fontSize:12,fontWeight:700,cursor:"pointer",fontFamily:FC,letterSpacing:"0.06em"}}>{todayFuelEntry?"UPDATE TODAY'S FUEL LOG":"SAVE TODAY'S FUEL LOG"}</button>
+              {fuelMsg&&<p style={{margin:"8px 0 0",fontSize:12,color:C.green,fontFamily:FB}}>{fuelMsg}</p>}
+              {needsSetup&&<p style={{margin:"8px 0 0",fontSize:12,color:C.yellow,fontFamily:FB,lineHeight:1.5}}>Targets use the shared plan until {user.name}'s baselines are set in Track.</p>}
+            </div>
+
+            <div style={{display:"flex",gap:10,marginBottom:12}}>
+              <div style={{flex:1,background:C.card,borderRadius:14,padding:"14px",border:`1px solid ${C.border}`}}>
+                <p style={{margin:"0 0 5px",fontSize:11,color:C.muted,letterSpacing:"0.1em",textTransform:"uppercase",fontFamily:FC}}>Last weigh-in</p>
+                {lastWeightEntry?(
+                  <div>
+                    <p style={{margin:"0 0 3px",fontSize:19,fontFamily:FD,color:C.text}}>{parseFloat(lastWeightEntry.w)} lb</p>
+                    <p style={{margin:0,fontSize:12,color:C.steel,fontFamily:FB,lineHeight:1.45}}>{lastWeightEntry.date}{prevWeightEntry?` · ${parseFloat(lastWeightEntry.w)-parseFloat(prevWeightEntry.w)>=0?"+":""}${(parseFloat(lastWeightEntry.w)-parseFloat(prevWeightEntry.w)).toFixed(1)} lb vs previous`:""}</p>
+                  </div>
+                ):<p style={{margin:0,fontSize:12,color:C.muted,fontFamily:FB,lineHeight:1.5}}>No weigh-in logged yet.</p>}
+                <p style={{margin:"10px 0 0",fontSize:11,color:C.muted,letterSpacing:"0.1em",textTransform:"uppercase",fontFamily:FC}}>Body fat</p>
+                {lastBFEntry?(
+                  <p style={{margin:"3px 0 0",fontSize:12,color:C.steel,fontFamily:FB,lineHeight:1.45}}>{parseFloat(lastBFEntry.bf).toFixed(1)}% · {lastBFEntry.date}{prevBFEntry?` · ${parseFloat(lastBFEntry.bf)-parseFloat(prevBFEntry.bf)>=0?"+":""}${(parseFloat(lastBFEntry.bf)-parseFloat(prevBFEntry.bf)).toFixed(1)} pts vs previous scan`:""}</p>
+                ):<p style={{margin:"3px 0 0",fontSize:12,color:C.steel,fontFamily:FB,lineHeight:1.45}}>{needsSetup?"No scan logged yet.":`${curBF.toFixed(1)}% current · no scan trend yet`}</p>}
+              </div>
+              <div style={{flex:1,background:C.card,borderRadius:14,padding:"14px",border:`1px solid ${C.border}`}}>
+                <p style={{margin:"0 0 5px",fontSize:11,color:C.muted,letterSpacing:"0.1em",textTransform:"uppercase",fontFamily:FC}}>Last sleep entry</p>
+                {lastSleepEntry?(
+                  <div>
+                    <p style={{margin:"0 0 3px",fontSize:19,fontFamily:FD,color:C.text}}>{parseFloat(lastSleepEntry.sleep)} h</p>
+                    <p style={{margin:0,fontSize:12,color:C.steel,fontFamily:FB,lineHeight:1.45}}>{lastSleepEntry.date}</p>
+                  </div>
+                ):<p style={{margin:0,fontSize:12,color:C.muted,fontFamily:FB,lineHeight:1.5}}>No sleep entry logged yet.</p>}
+                {readinessInfo&&<p style={{margin:"10px 0 0",fontSize:12,color:C.steel,fontFamily:FB}}>Readiness <strong style={{color:readinessInfo.score>=80?C.green:readinessInfo.score>=65?C.yellow:C.red}}>{readinessInfo.score}</strong> · {readinessInfo.label}</p>}
+              </div>
+            </div>
+
+            <div style={{background:C.card,borderRadius:14,padding:"14px 16px",marginBottom:12,border:`1px solid ${C.purple}44`}}>
+              <p style={{margin:"0 0 8px",fontSize:12,color:C.purple,letterSpacing:"0.12em",textTransform:"uppercase",fontFamily:FC,fontWeight:700}}>Mobility &amp; Foundation</p>
+              <p style={{margin:"0 0 6px",fontSize:13,color:C.text,fontFamily:FB,lineHeight:1.5}}>
+                Today: {todayMobility.length?todayMobility.map(e=>e.title).join(" · "):"no mobility session logged yet."}
+              </p>
+              <p style={{margin:"0 0 6px",fontSize:12,color:C.steel,fontFamily:FB,lineHeight:1.5}}>
+                Foundation Emphasis: {todayMobility.some(e=>e.routineId==="foundation_emphasis")?"done today":lastFoundationEmphasis?`last done ${lastFoundationEmphasis.date}`:"not logged yet"}.
+              </p>
+              <p style={{margin:"0 0 12px",fontSize:12,color:C.steel,fontFamily:FB,lineHeight:1.5}}>
+                Foundation Screen: {lastFoundationScreen?`last run ${lastFoundationScreen.date}${lastFoundationScreen.n?` — ${lastFoundationScreen.n}`:""}`:"not logged yet"}.
+              </p>
+              <button onClick={()=>setTab("daily")} style={{width:"100%",background:C.purple,color:"#fff",border:"none",borderRadius:9,padding:"11px",fontSize:12,fontWeight:700,cursor:"pointer",fontFamily:FC,letterSpacing:"0.06em"}}>OPEN DAILY &amp; MOBILITY</button>
+            </div>
+          </div>
+        )}
 
         {/* ══ WORKOUT TAB ══════════════════════════════════════════════════ */}
         {tab==="workout"&&(
@@ -3440,6 +3823,7 @@ function AppInner({pin, user, onLogout}){
                     const r=t?calc1RM(t.w,t.r):0;return r>best?r:best;
                   },0);
                   const isPR=rm>0&&prevBest>0&&rm>prevBest;
+                  const progSuggestion=progressionSuggestions.find(s=>s.phase===ph&&s.dayIndex===di&&s.exerciseIndex===i);
                   if(sixtyMinMode&&ex.opt&&!showOpt){
                     const firstOpt=dispIdx>0&&arr[dispIdx-1].ex.core;
                     if(!firstOpt)return null;
@@ -3478,6 +3862,17 @@ function AppInner({pin, user, onLogout}){
                                 Wk{currentWeek} target: {tgt.w}lb x {tgt.r}{deload?" (deload 60% applied)":""}
                                 {tgt.autoNote&&<span style={{display:"block",marginTop:2,color:C.muted,letterSpacing:"0.02em",textTransform:"none",fontSize:11}}>{tgt.autoNote}</span>}
                               </p>
+                            </div>
+                          )}
+                          {progSuggestion&&!done&&(
+                            <div style={{marginTop:6,background:C.green+"14",borderRadius:7,padding:"7px 8px",border:`1px solid ${C.green}44`}}>
+                              <p style={{margin:"0 0 6px",fontSize:11,color:C.green,fontFamily:FC,letterSpacing:"0.04em"}}>
+                                PROGRESSION READY: {progSuggestion.fromWeight} → {progSuggestion.toWeight} LB (+{progSuggestion.increment} LB) — TOP REPS HIT TWO SESSIONS IN A ROW
+                              </p>
+                              <div style={{display:"flex",gap:6}}>
+                                <button onClick={()=>decideProgression(progSuggestion,"accepted")} style={{flex:1,background:C.green,color:"#000",border:"none",borderRadius:6,padding:"7px",fontSize:11,fontWeight:700,cursor:"pointer",fontFamily:FC}}>ACCEPT</button>
+                                <button onClick={()=>decideProgression(progSuggestion,"dismissed")} style={{flex:1,background:C.surface,color:C.text,border:`1px solid ${C.border}`,borderRadius:6,padding:"7px",fontSize:11,fontWeight:700,cursor:"pointer",fontFamily:FC}}>NOT NOW</button>
+                              </div>
                             </div>
                           )}
                           {rm>0&&(
